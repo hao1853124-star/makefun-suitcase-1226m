@@ -36,6 +36,10 @@ def validate(line: str) -> None:
         raise ValueError("no souvenir survives in the line; the joke is gone")
     if not line.endswith((".", "!", "?")):
         raise ValueError("the suitcase should finish its sentence")
+    if not line[0].isupper():
+        raise ValueError("the suitcase should start with a capital letter")
+    if len(line.split()) < 8:
+        raise ValueError("the suitcase needs at least eight words to tell its story")
 
 
 def destination() -> Path:
