@@ -1,67 +1,88 @@
-"""Emit the suitcase's post-trip one-liner for the make.fun gate.
+"""Publish the suitcase's verdict on what got packed home.
 
-The winning line lives in entry.txt next to this file. Before writing
-it out, verify the gate contract: UTF-8, exactly one line, between 1
-and 160 characters, and still recognisably the suitcase speaking
-after the trip rather than a generic travel slogan.
+The sentence itself is stored in ``entry.txt`` alongside this script.
+Running the module re-checks that sentence against the contest rules
+and copies it to the output location, so a stray edit to the text
+file cannot quietly ship a line that breaks the format.
 """
 
 from pathlib import Path
 
-GATE_LIMIT = 160
-BASE_DIR = Path(__file__).resolve().parent
-SOURCE = BASE_DIR / "entry.txt"
-SOUVENIR_WORDS = ("snow globe", "mug", "rock", "sand", "laundry", "airport")
+MAX_CHARS = 160
+MIN_WORDS = 8
+HERE = Path(__file__).resolve().parent
+TEXT_PATH = HERE / "entry.txt"
+
+# At least one of these has to survive in the line; without a concrete
+# souvenir the suitcase has nothing specific to complain about.
+KEEPSAKES = ("snow globe", "mug", "rock", "sand", "laundry", "airport")
+SENTENCE_ENDINGS = (".", "!", "?")
 
 
-def read_entry() -> str:
-    """Load entry.txt and return its single stripped line."""
-    decoded = SOURCE.read_bytes().decode("utf-8")
-    stripped = decoded.strip()
-    if not stripped:
-        raise ValueError("entry.txt holds no line at all")
-    if "\n" in stripped or "\r" in stripped:
-        raise ValueError("the suitcase gets one line, not a paragraph")
-    return stripped
+def load_sentence() -> str:
+    """Read ``entry.txt`` as UTF-8 and return its lone line, trimmed."""
+    raw = TEXT_PATH.read_bytes().decode("utf-8")
+    sentence = raw.strip()
+    if not sentence:
+        raise ValueError("entry.txt is empty; the suitcase said nothing")
+    if "\n" in sentence or "\r" in sentence:
+        raise ValueError("expected a single line, found a line break inside it")
+    return sentence
 
 
-def validate(line: str) -> None:
-    """Raise unless the line satisfies the gate and keeps its voice."""
-    if len(line) > GATE_LIMIT:
-        raise ValueError(f"line is {len(line)} characters; gate allows {GATE_LIMIT}")
-    if "  " in line:
-        raise ValueError("double space would waste two of the characters")
-    lowered = line.lower()
-    if not any(word in lowered for word in SOUVENIR_WORDS):
-        raise ValueError("no souvenir survives in the line; the joke is gone")
-    if not line.endswith((".", "!", "?")):
-        raise ValueError("the suitcase should finish its sentence")
-    if not line[0].isupper():
-        raise ValueError("the suitcase should start with a capital letter")
-    if len(line.split()) < 8:
-        raise ValueError("the suitcase needs at least eight words to tell its story")
+def check_shape(sentence: str) -> None:
+    """Enforce the mechanical rules: length, spacing, casing, ending."""
+    if len(sentence) > MAX_CHARS:
+        raise ValueError(
+            f"sentence is {len(sentence)} chars, over the {MAX_CHARS} limit"
+        )
+    if "  " in sentence:
+        raise ValueError("found a double space; squeeze it down to one")
+    if not sentence[0].isupper():
+        raise ValueError("open with a capital letter, like a proper sentence")
+    word_total = len(sentence.split())
+    if word_total < MIN_WORDS:
+        raise ValueError(
+            f"only {word_total} words; needs at least {MIN_WORDS} to land the story"
+        )
+    if not sentence.endswith(SENTENCE_ENDINGS):
+        raise ValueError("close the sentence with '.', '!' or '?'")
 
 
-def destination() -> Path:
-    """Prefer the sealed /output directory, else a local output folder."""
+def check_keepsake(sentence: str) -> None:
+    """Make sure the line still names something that was carried home."""
+    lowered = sentence.lower()
+    if not any(item in lowered for item in KEEPSAKES):
+        raise ValueError(
+            "no keepsake mentioned; name one of: " + ", ".join(KEEPSAKES)
+        )
+
+
+def pick_output() -> Path:
+    """Write to the sealed ``/output`` mount when present, else locally."""
     sealed = Path("/output")
     if sealed.is_dir():
         return sealed / "entry.txt"
-    local = BASE_DIR / "output"
-    local.mkdir(exist_ok=True)
-    return local / "entry.txt"
+    folder = HERE / "output"
+    folder.mkdir(exist_ok=True)
+    return folder / "entry.txt"
+
+
+def publish(sentence: str, target: Path) -> None:
+    """Write the sentence plus a newline, then read it back to confirm."""
+    target.write_text(sentence + "\n", encoding="utf-8")
+    if target.read_text(encoding="utf-8").strip() != sentence:
+        raise RuntimeError(f"read-back from {target} does not match the input")
 
 
 def main() -> None:
-    line = read_entry()
-    validate(line)
-    target = destination()
-    target.write_text(line + "\n", encoding="utf-8")
-    round_trip = target.read_text(encoding="utf-8").strip()
-    if round_trip != line:
-        raise RuntimeError("what landed on disk is not the suitcase's line")
-    print(f"suitcase line verified at {len(line)} characters, written to {target}")
-    print(line)
+    sentence = load_sentence()
+    check_shape(sentence)
+    check_keepsake(sentence)
+    target = pick_output()
+    publish(sentence, target)
+    print(f"ok: {len(sentence)} chars, {len(sentence.split())} words -> {target}")
+    print(sentence)
 
 
 if __name__ == "__main__":
